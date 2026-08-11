@@ -4,6 +4,9 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 
 public class Constants {
+	/** MySQL Connector/J 8 moved the driver class; the old name is gone. */
+	public static final String JDBC_DRIVER_CLASS = "com.mysql.cj.jdbc.Driver";
+
 	private final String JDBC_DRIVER = "mysql";
 	private final String JDBC_HOSTNAME = "localhost";
 	private final String JDBC_PORT = "3306";

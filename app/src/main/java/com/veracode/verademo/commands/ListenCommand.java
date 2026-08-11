@@ -4,7 +4,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 
 import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
@@ -34,18 +33,20 @@ public class ListenCommand implements BlabberCommand {
 			action.setString(2, username);
 			action.execute();
 
-			sqlQuery = "SELECT blab_name FROM users WHERE username = '" + blabberUsername + "'";
-			Statement sqlStatement = connect.createStatement();
+			sqlQuery = "SELECT blab_name FROM users WHERE username = ?";
 			logger.info(sqlQuery);
-			ResultSet result = sqlStatement.executeQuery(sqlQuery);
+			PreparedStatement lookup = connect.prepareStatement(sqlQuery);
+			lookup.setString(1, blabberUsername);
+			ResultSet result = lookup.executeQuery();
 			result.next();
 
-			/* START EXAMPLE VULNERABILITY */
 			String event = username + " started listening to " + blabberUsername + " (" + result.getString(1) + ")";
-			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (\"" + username + "\", \"" + event + "\")";
+			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (?, ?)";
 			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
-			/* END EXAMPLE VULNERABILITY */
+			PreparedStatement history = connect.prepareStatement(sqlQuery);
+			history.setString(1, username);
+			history.setString(2, event);
+			history.execute();
 		} catch (SQLException e) {
 			// TODO Auto-generated catch block
 			e.printStackTrace();

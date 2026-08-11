@@ -4,7 +4,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 
 import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
@@ -36,22 +35,26 @@ public class RemoveAccountCommand implements BlabberCommand {
 			action.setString(2, blabberUsername);
 			action.execute();
 
-			sqlQuery = "SELECT blab_name FROM users WHERE username = '" + blabberUsername + "'";
-			Statement sqlStatement = connect.createStatement();
+			sqlQuery = "SELECT blab_name FROM users WHERE username = ?";
 			logger.info(sqlQuery);
-			ResultSet result = sqlStatement.executeQuery(sqlQuery);
+			PreparedStatement lookup = connect.prepareStatement(sqlQuery);
+			lookup.setString(1, blabberUsername);
+			ResultSet result = lookup.executeQuery();
 			result.next();
 
-			/* START EXAMPLE VULNERABILITY */
 			String event = "Removed account for blabber " + result.getString(1);
-			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES ('" + blabberUsername + "', '" + event + "')";
+			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (?, ?)";
 			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
+			PreparedStatement history = connect.prepareStatement(sqlQuery);
+			history.setString(1, blabberUsername);
+			history.setString(2, event);
+			history.execute();
 
-			sqlQuery = "DELETE FROM users WHERE username = '" + blabberUsername + "'";
+			sqlQuery = "DELETE FROM users WHERE username = ?";
 			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
-			/* END EXAMPLE VULNERABILITY */
+			PreparedStatement removeUser = connect.prepareStatement(sqlQuery);
+			removeUser.setString(1, blabberUsername);
+			removeUser.execute();
 
 		} catch (SQLException e) {
 			e.printStackTrace();

@@ -95,7 +95,7 @@ public class ResetController {
 		try {
 			logger.info("Getting Database connection");
 			// Get the Database Connection
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 			logger.info(connect);
 			connect.setAutoCommit(false);
@@ -255,7 +255,7 @@ public class ResetController {
 		try {
 			// Get the Database Connection
 			logger.info("Getting Database connection");
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			stmt = connect.createStatement();

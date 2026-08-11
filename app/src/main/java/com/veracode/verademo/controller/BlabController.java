@@ -1,6 +1,5 @@
 package com.veracode.verademo.controller;
 
-import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -13,10 +12,12 @@ import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 
 import com.veracode.verademo.commands.BlabberCommand;
+import com.veracode.verademo.commands.BlabberCommands;
 import com.veracode.verademo.model.Blab;
 import com.veracode.verademo.model.Blabber;
 import com.veracode.verademo.model.Comment;
 import com.veracode.verademo.utils.Constants;
+import com.veracode.verademo.utils.InputValidation;
 import com.veracode.verademo.utils.Utils;
 
 import org.apache.log4j.LogManager;
@@ -65,7 +66,7 @@ public class BlabController {
 
 		try {
 			logger.info("Getting Database connection");
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			// Find the Blabs that this user listens to
@@ -171,7 +172,7 @@ public class BlabController {
 		PreparedStatement feedSql;
 		StringBuilder ret = new StringBuilder();
 		try {
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 			feedSql = connect.prepareStatement(String.format(sqlBlabsForMe, len, cnt));
 			feedSql.setString(1, username);
@@ -219,7 +220,7 @@ public class BlabController {
 		try {
 			logger.info("Getting Database connection");
 			// Get the Database Connection
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			java.util.Date now = new java.util.Date();
@@ -289,7 +290,7 @@ public class BlabController {
 
 		try {
 			logger.info("Getting Database connection");
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			// Find the Blabs that this user listens to
@@ -378,7 +379,7 @@ public class BlabController {
 		try {
 			logger.info("Getting Database connection");
 			// Get the Database Connection
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			java.util.Date now = new java.util.Date();
@@ -427,9 +428,8 @@ public class BlabController {
 			@RequestParam(value = "sort", required = false) String sort,
 			Model model,
 			HttpServletRequest httpRequest) {
-		if (sort == null || sort.isEmpty()) {
-			sort = "blab_name ASC";
-		}
+		// ORDER BY cannot be a bind parameter, so only the sorts the UI offers are accepted.
+		sort = InputValidation.blabberSortOrDefault(sort);
 
 		String nextView = Utils.redirect("feed");
 		logger.info("Entering showBlabbers");
@@ -446,7 +446,6 @@ public class BlabController {
 		Connection connect = null;
 		PreparedStatement blabberQuery = null;
 
-		/* START EXAMPLE VULNERABILITY */
 		String blabbersSql = "SELECT users.username," + " users.blab_name," + " users.created_at,"
 				+ " SUM(if(listeners.listener=?, 1, 0)) as listeners,"
 				+ " SUM(if(listeners.status='Active',1,0)) as listening"
@@ -456,7 +455,7 @@ public class BlabController {
 		try {
 			logger.info("Getting Database connection");
 			// Get the Database Connection
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			// Find the Blabbers
@@ -465,7 +464,6 @@ public class BlabController {
 			blabberQuery.setString(1, username);
 			blabberQuery.setString(2, username);
 			ResultSet blabbersResults = blabberQuery.executeQuery();
-			/* END EXAMPLE VULNERABILITY */
 
 			List<Blabber> blabbers = new ArrayList<Blabber>();
 			while (blabbersResults.next()) {
@@ -536,20 +534,21 @@ public class BlabController {
 		try {
 			logger.info("Getting Database connection");
 			// Get the Database Connection
-			Class.forName("com.mysql.jdbc.Driver");
+			Class.forName(Constants.JDBC_DRIVER_CLASS);
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
-			/* START EXAMPLE VULNERABILITY */
-			Class<?> cmdClass = Class.forName("com.veracode.verademo.commands." + ucfirst(command) + "Command");
-			BlabberCommand cmdObj = (BlabberCommand) cmdClass.getDeclaredConstructor(Connection.class, String.class)
-					.newInstance(connect, username);
+			// Dispatch through a fixed table. Resolving a class name from the request let a
+			// caller instantiate any (Connection, String) type on the classpath.
+			BlabberCommand cmdObj = BlabberCommands.create(command, connect, username);
+			if (cmdObj == null) {
+				logger.warn("Rejected an unknown blabber command");
+				return Utils.redirect("blabbers");
+			}
 			cmdObj.execute(blabberUsername);
-			/* END EXAMPLE VULNERABILITY */
 
 			nextView = Utils.redirect("blabbers");
 
-		} catch (SQLException | ClassNotFoundException | InstantiationException | IllegalAccessException
-				| IllegalArgumentException | InvocationTargetException | NoSuchMethodException | SecurityException ex) {
+		} catch (SQLException | ClassNotFoundException ex) {
 			logger.error(ex);
 		} finally {
 			try {
@@ -570,7 +569,4 @@ public class BlabController {
 		return nextView;
 	}
 
-	final private static String ucfirst(String subject) {
-		return Character.toUpperCase(subject.charAt(0)) + subject.substring(1);
-	}
 }

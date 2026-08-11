@@ -3,9 +3,14 @@ package com.veracode.verademo.controller;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import javax.servlet.ServletContext;
+
+import com.veracode.verademo.utils.InputValidation;
 
 import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
@@ -21,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Scope("request")
 public class ToolsController {
 	private static final Logger logger = LogManager.getLogger("VeraDemo:ToolsController");
+
+	private static final long TIMEOUT_SECONDS = 5;
 
 	@Autowired
 	ServletContext context;
@@ -43,61 +50,50 @@ public class ToolsController {
 	}
 
 	private String ping(String host) {
-		String output = "";
-		Process proc;
-
-		logger.info("Pinging: " + host);
-
-		try {
-			/* START EXAMPLE VULNERABILITY */
-			proc = Runtime.getRuntime().exec(new String[] { "bash", "-c", "ping -c1 " + host });
-			/* END EXAMPLE VULNERABILITY */
-
-			proc.waitFor(5, TimeUnit.SECONDS);
-			InputStreamReader isr = new InputStreamReader(proc.getInputStream());
-			BufferedReader br = new BufferedReader(isr);
-
-			String line;
-
-			while ((line = br.readLine()) != null) {
-				output += line + "\n";
-			}
-
-			logger.info(proc.exitValue());
-		} catch (IOException ex) {
-			logger.error(ex);
-		} catch (InterruptedException ex) {
-			logger.error(ex);
+		if (!InputValidation.isValidHost(host)) {
+			logger.warn("Rejected a ping target that is not a hostname or IPv4 address");
+			return "Please enter a valid hostname or IP address.";
 		}
 
-		return output;
+		logger.info("Pinging: " + host);
+		// ping is executed directly with an argument vector: there is no shell to
+		// interpret ";", "&&" or backticks even if the validation above ever loosens.
+		return run(Arrays.asList("ping", "-c1", host));
 	}
 
 	private String fortune(String fortuneFile) {
-		String cmd = "/bin/fortune " + fortuneFile;
+		if (!InputValidation.isKnownFortuneFile(fortuneFile)) {
+			logger.warn("Rejected an unknown fortune database");
+			return "";
+		}
 
-		String output = "";
-		Process proc;
+		return run(Arrays.asList("/bin/fortune", fortuneFile));
+	}
+
+	private String run(List<String> command) {
+		StringBuilder output = new StringBuilder();
 		try {
-			/* START EXAMPLE VULNERABILITY */
-			proc = Runtime.getRuntime().exec(new String[] { "bash", "-c", cmd });
-			/* END EXAMPLE VULNERABILITY */
+			ProcessBuilder builder = new ProcessBuilder(command);
+			builder.redirectErrorStream(true);
+			Process proc = builder.start();
 
-			proc.waitFor(5, TimeUnit.SECONDS);
-			InputStreamReader isr = new InputStreamReader(proc.getInputStream());
-			BufferedReader br = new BufferedReader(isr);
+			proc.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			BufferedReader reader = new BufferedReader(
+					new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8));
 
 			String line;
-
-			while ((line = br.readLine()) != null) {
-				output += line + "\n";
+			while ((line = reader.readLine()) != null) {
+				output.append(line).append("\n");
 			}
+			reader.close();
+			proc.destroy();
 		} catch (IOException ex) {
 			logger.error(ex);
 		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
 			logger.error(ex);
 		}
 
-		return output;
+		return output.toString();
 	}
 }
